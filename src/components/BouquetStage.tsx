@@ -1,18 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { clamp } from '../bouquet/color';
-import {
-  buildSvgComparisonGlyphs,
-  MONO_FONT_STACK,
-  renderBouquetToCanvas,
-  type SceneRenderMetrics,
-} from '../bouquet/renderer2d';
+import { renderBouquetToCanvas } from '../bouquet/renderer2d';
 import type { BouquetDesign } from '../bouquet/types';
-
-export type RenderBackendMode = 'canvas2d' | 'svg-layers';
 
 interface BouquetStageProps {
   design: BouquetDesign;
-  mode: RenderBackendMode;
   zoom: number;
   yawDeg: number;
   pitchDeg: number;
@@ -20,7 +12,6 @@ interface BouquetStageProps {
   onAutoSpinChange: (spin: boolean) => void;
   onZoomChange: (nextZoom: number) => void;
   onAngleChange: (yawDeg: number, pitchDeg: number) => void;
-  onMetricsUpdate: (metrics: SceneRenderMetrics & { domNodeCount: number }) => void;
 }
 
 function wrap360(deg: number): number {
@@ -30,7 +21,6 @@ function wrap360(deg: number): number {
 
 export function BouquetStage({
   design,
-  mode,
   zoom,
   yawDeg,
   pitchDeg,
@@ -38,20 +28,40 @@ export function BouquetStage({
   onAutoSpinChange,
   onZoomChange,
   onAngleChange,
-  onMetricsUpdate,
 }: BouquetStageProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const [size, setSize] = useState({ width: 360, height: 440 });
+  const [size, setSize] = useState({ width: 360, height: 320 });
   const [pan, setPan] = useState({ x: 0, y: 0 });
 
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
+  const panRef = useRef(pan);
+  panRef.current = pan;
   const yawRef = useRef(yawDeg);
   yawRef.current = yawDeg;
   const pitchRef = useRef(pitchDeg);
   pitchRef.current = pitchDeg;
+
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{
+    active: boolean;
+    startDist: number;
+    startZoom: number;
+    startMidX: number;
+    startMidY: number;
+    origPanX: number;
+    origPanY: number;
+  }>({
+    active: false,
+    startDist: 1,
+    startZoom: 1,
+    startMidX: 0,
+    startMidY: 0,
+    origPanX: 0,
+    origPanY: 0,
+  });
 
   const dragRef = useRef<{
     active: boolean;
@@ -75,7 +85,6 @@ export function BouquetStage({
     }
   }, [zoom]);
 
-  // Smooth 360° turntable auto-rotation loop
   useEffect(() => {
     if (!autoSpin) return;
     let rafId = 0;
@@ -84,8 +93,8 @@ export function BouquetStage({
     const step = (now: number) => {
       const dtSec = Math.min(0.08, (now - lastTs) / 1000);
       lastTs = now;
-      if (!dragRef.current.active) {
-        const nextYaw = Number(wrap360(yawRef.current + dtSec * 38).toFixed(1));
+      if (!dragRef.current.active && !pinchRef.current.active) {
+        const nextYaw = Number(wrap360(yawRef.current + dtSec * 36).toFixed(1));
         onAngleChange(nextYaw, pitchRef.current);
       }
       rafId = requestAnimationFrame(step);
@@ -103,7 +112,10 @@ export function BouquetStage({
       const rect = el.getBoundingClientRect();
       if (rect.width > 40) {
         const w = Math.floor(rect.width);
-        const h = Math.floor(clamp(w * 1.22, 390, 640));
+        const isMobileViewport = window.innerWidth <= 920;
+        const h = isMobileViewport
+          ? Math.floor(clamp(window.innerHeight * 0.40, 240, 340))
+          : Math.floor(clamp(w * 1.18, 440, 620));
         setSize((prev) => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
       }
     };
@@ -111,7 +123,11 @@ export function BouquetStage({
     updateSize();
     const observer = new ResizeObserver(updateSize);
     observer.observe(el);
-    return () => observer.disconnect();
+    window.addEventListener('resize', updateSize);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', updateSize);
+    };
   }, []);
 
   useEffect(() => {
@@ -122,7 +138,7 @@ export function BouquetStage({
       e.preventDefault();
       const delta = e.deltaY < 0 ? 0.3 : -0.3;
       const next = Number(clamp(zoomRef.current + delta, 1, 4.5).toFixed(2));
-      if (next > 1.3 && autoSpin) {
+      if (next > 1.2 && autoSpin) {
         onAutoSpinChange(false);
       }
       onZoomChange(next);
@@ -136,11 +152,10 @@ export function BouquetStage({
   const pitchRad = (pitchDeg * Math.PI) / 180;
 
   useEffect(() => {
-    if (mode !== 'canvas2d') return;
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const metrics = renderBouquetToCanvas(canvas, design, {
+    renderBouquetToCanvas(canvas, design, {
       cssWidth: size.width,
       cssHeight: size.height,
       zoom,
@@ -149,85 +164,136 @@ export function BouquetStage({
       yawRad,
       pitchRad,
     });
-
-    onMetricsUpdate({
-      ...metrics,
-      domNodeCount: 1,
-    });
-  }, [mode, design, size.width, size.height, zoom, pan.x, pan.y, yawRad, pitchRad, onMetricsUpdate]);
-
-  const svgData = useMemo(() => {
-    if (mode !== 'svg-layers') return null;
-    const t0 = performance.now();
-    const built = buildSvgComparisonGlyphs(design, { yawRad, pitchRad });
-    const computeMs = Number((performance.now() - t0).toFixed(2));
-    return { ...built, computeMs };
-  }, [mode, design, yawRad, pitchRad]);
-
-  useEffect(() => {
-    if (mode !== 'svg-layers' || !svgData) return;
-    onMetricsUpdate({
-      renderTimeMs: svgData.computeMs,
-      totalGlyphCount: svgData.glyphs.length,
-      flowerCount: svgData.flowerCount,
-      domNodeCount: svgData.glyphs.length + 4,
-    });
-  }, [mode, svgData, onMetricsUpdate]);
+  }, [design, size.width, size.height, zoom, pan.x, pan.y, yawRad, pitchRad]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
-    if (zoom > 1.08) {
-      dragRef.current = {
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointersRef.current.size === 2) {
+      // Begin smooth two-finger pinch-to-zoom + midpoint pan!
+      if (autoSpin) onAutoSpinChange(false);
+      dragRef.current.active = false;
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      pinchRef.current = {
         active: true,
-        mode: 'pan',
-        startX: e.clientX,
-        startY: e.clientY,
-        origX: pan.x,
-        origY: pan.y,
+        startDist: Math.max(12, dist),
+        startZoom: zoomRef.current,
+        startMidX: (pts[0].x + pts[1].x) / 2,
+        startMidY: (pts[0].y + pts[1].y) / 2,
+        origPanX: panRef.current.x,
+        origPanY: panRef.current.y,
       };
-    } else {
-      if (autoSpin) {
-        onAutoSpinChange(false);
+      return;
+    }
+
+    if (activePointersRef.current.size === 1) {
+      if (zoomRef.current > 1.08) {
+        dragRef.current = {
+          active: true,
+          mode: 'pan',
+          startX: e.clientX,
+          startY: e.clientY,
+          origX: panRef.current.x,
+          origY: panRef.current.y,
+        };
+      } else {
+        if (autoSpin) onAutoSpinChange(false);
+        dragRef.current = {
+          active: true,
+          mode: 'orbit360',
+          startX: e.clientX,
+          startY: e.clientY,
+          origX: yawRef.current,
+          origY: pitchRef.current,
+        };
       }
-      dragRef.current = {
-        active: true,
-        mode: 'orbit360',
-        startX: e.clientX,
-        startY: e.clientY,
-        origX: yawDeg,
-        origY: pitchDeg,
-      };
     }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current.active) return;
+    if (!activePointersRef.current.has(e.pointerId)) return;
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // Two-finger pinch-to-zoom on mobile/touchscreens
+    if (activePointersRef.current.size === 2 && pinchRef.current.active) {
+      const pts = Array.from(activePointersRef.current.values());
+      const currDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const scaleRatio = currDist / pinchRef.current.startDist;
+      const rawZoom = clamp(pinchRef.current.startZoom * scaleRatio, 1, 4.5);
+      const nextZoom = rawZoom < 1.05 ? 1 : Number(rawZoom.toFixed(2));
+      onZoomChange(nextZoom);
+
+      if (nextZoom > 1.05) {
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+        const maxOffset = (nextZoom - 1) * 230;
+        setPan({
+          x: clamp(pinchRef.current.origPanX + (midX - pinchRef.current.startMidX), -maxOffset, maxOffset),
+          y: clamp(pinchRef.current.origPanY + (midY - pinchRef.current.startMidY), -maxOffset, maxOffset),
+        });
+      }
+      return;
+    }
+
+    if (!dragRef.current.active || activePointersRef.current.size !== 1) return;
     const dx = e.clientX - dragRef.current.startX;
     const dy = e.clientY - dragRef.current.startY;
 
     if (dragRef.current.mode === 'pan') {
-      const maxOffset = (zoom - 1) * 230;
-      const nextX = clamp(dragRef.current.origX + dx, -maxOffset, maxOffset);
-      const nextY = clamp(dragRef.current.origY + dy, -maxOffset, maxOffset);
-      setPan({ x: nextX, y: nextY });
+      const maxOffset = (zoomRef.current - 1) * 230;
+      setPan({
+        x: clamp(dragRef.current.origX + dx, -maxOffset, maxOffset),
+        y: clamp(dragRef.current.origY + dy, -maxOffset, maxOffset),
+      });
     } else {
-      // Full unrestricted 360° horizontal spin + vertical tilt from -35° (below) all the way to +88° (straight top-down!)
       const nextYaw = Math.round(wrap360(dragRef.current.origX + dx * 0.55));
       const nextPitch = Math.round(clamp(dragRef.current.origY + dy * 0.42, -35, 88));
       onAngleChange(nextYaw, nextPitch);
     }
   };
 
-  const handlePointerUp = () => {
-    dragRef.current.active = false;
+  const handlePointerEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    activePointersRef.current.delete(e.pointerId);
+
+    if (activePointersRef.current.size < 2) {
+      pinchRef.current.active = false;
+    }
+
+    if (activePointersRef.current.size === 1) {
+      // Smoothly hand off remaining single finger without jumping
+      const [rem] = Array.from(activePointersRef.current.values());
+      if (zoomRef.current > 1.08) {
+        dragRef.current = {
+          active: true,
+          mode: 'pan',
+          startX: rem.x,
+          startY: rem.y,
+          origX: panRef.current.x,
+          origY: panRef.current.y,
+        };
+      } else {
+        dragRef.current = {
+          active: true,
+          mode: 'orbit360',
+          startX: rem.x,
+          startY: rem.y,
+          origX: yawRef.current,
+          origY: pitchRef.current,
+        };
+      }
+    } else if (activePointersRef.current.size === 0) {
+      dragRef.current.active = false;
+    }
   };
 
   const handleDoubleClick = () => {
-    if (zoom > 1.4) {
+    if (zoom > 1.35) {
       onZoomChange(1);
     } else {
       if (autoSpin) onAutoSpinChange(false);
-      onZoomChange(3.4);
+      onZoomChange(3.2);
     }
   };
 
@@ -238,16 +304,28 @@ export function BouquetStage({
       style={{ height: `${size.height}px`, cursor: 'grab' }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
       onDoubleClick={handleDoubleClick}
       role="img"
-      aria-label="360 derece döndürülebilen 3D dijital çiçek buketi"
+      aria-label="360 derece döndürülebilen ve iki parmakla yakınlaştırılabilen dijital çiçek buketi"
     >
       <div className="stage-top-bar">
-        <span className="angle-pill">
-          360° Açı: {Math.round(yawDeg)}° · Eğim: {Math.round(pitchDeg)}°
-        </span>
+        {zoom > 1.08 ? (
+          <button
+            type="button"
+            className="spin-toggle-btn"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onZoomChange(1);
+            }}
+          >
+            1x Sıfırla ({zoom.toFixed(1)}x)
+          </button>
+        ) : (
+          <span />
+        )}
         <button
           type="button"
           className={`spin-toggle-btn ${autoSpin ? 'spinning' : ''}`}
@@ -260,47 +338,16 @@ export function BouquetStage({
             onAutoSpinChange(!autoSpin);
           }}
         >
-          {autoSpin ? '⏸ 360° Dönüşü Durdur' : '↻ 360° Otomatik Döndür'}
+          {autoSpin ? '⏸ Durdur' : '↻ Döndür'}
         </button>
       </div>
 
-      {mode === 'canvas2d' ? (
-        <canvas ref={canvasRef} className="bouquet-canvas" />
-      ) : (
-        svgData && (
-          <svg
-            className="bouquet-svg"
-            viewBox={`0 0 ${svgData.sceneWidth} ${svgData.sceneHeight}`}
-          >
-            <rect x={0} y={0} width={svgData.sceneWidth} height={svgData.sceneHeight} fill="#080607" />
-            <g
-              transform={`translate(${svgData.sceneWidth / 2 + pan.x} ${svgData.sceneHeight / 2 + pan.y}) scale(${zoom}) translate(${-svgData.sceneWidth / 2} ${-svgData.sceneHeight / 2})`}
-              fontFamily={MONO_FONT_STACK}
-              fontWeight={700}
-              textAnchor="middle"
-              dominantBaseline="central"
-            >
-              {svgData.glyphs.map((g) => (
-                <text
-                  key={g.key}
-                  x={g.x}
-                  y={g.y}
-                  fill={g.colorHex}
-                  fillOpacity={g.alpha}
-                  fontSize={g.fontSizePx}
-                >
-                  {g.char}
-                </text>
-              ))}
-            </g>
-          </svg>
-        )
-      )}
+      <canvas ref={canvasRef} className="bouquet-canvas" />
 
       <div className="stage-overlay-hint">
         {zoom > 1.08
-          ? `${zoom.toFixed(1)}x yakınlaştırma · Sürükle: gez · Çift tıkla: 1x`
-          : 'Sağa-sola: 360° çevir · Aşağı-yukarı: tepeden bak · Çift tıkla: yazı oku'}
+          ? 'İki parmakla yakınlaştır · Sürükle: gez · Çift tıkla: 1x'
+          : 'Sürükle: çevir & tepeden bak · İki parmak: yakınlaştır'}
       </div>
     </div>
   );

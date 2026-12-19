@@ -1,3 +1,5 @@
+import type { ColorVariant, FlowerSpecies, RibbonOption, WrappingOption } from './types';
+
 export function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value;
 }
@@ -50,4 +52,41 @@ export function sampleFourStopGradient(
     return mixHex(primaryHex, highlightHex, (l - 0.45) / 0.37);
   }
   return mixHex(highlightHex, accentHex, (l - 0.82) / 0.18);
+}
+
+/**
+ * Generates a full 4-stop 3D volumetric botanical palette from any user-picked hex color.
+ */
+export function deriveFlowerColorFromHex(hex: string, species: FlowerSpecies): ColorVariant {
+  return {
+    id: `custom-${hex}`,
+    label: 'Özel Renk',
+    shadowHex: mixHex('#12070d', hex, 0.34),
+    primaryHex: hex,
+    highlightHex: mixHex(hex, '#ffffff', 0.48),
+    accentHex: species === 'lily' ? '#ffd166' : mixHex(hex, '#ffffff', 0.82),
+  };
+}
+
+export function deriveWrappingFromHex(hex: string): WrappingOption {
+  return {
+    id: `wrap-custom-${hex}`,
+    label: 'Özel Renk',
+    paperDarkHex: mixHex('#140d09', hex, 0.44),
+    paperMidHex: hex,
+    paperLightHex: mixHex(hex, '#fff7ed', 0.46),
+    innerLiningHex: mixHex('#0b0806', hex, 0.24),
+    words: ['kâğıt', 'buket', 'solmayan'],
+  };
+}
+
+export function deriveRibbonFromHex(hex: string): RibbonOption {
+  return {
+    id: `ribbon-custom-${hex}`,
+    label: 'Özel Renk',
+    darkHex: mixHex('#15080d', hex, 0.42),
+    primaryHex: hex,
+    highlightHex: mixHex(hex, '#ffffff', 0.48),
+    words: ['kurdele', 'bağ'],
+  };
 }

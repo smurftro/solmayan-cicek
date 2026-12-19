@@ -1,6 +1,8 @@
 const COMBINING_OR_CONTROL_REGEX = /[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
 
-const SUPPORTED_GLYPH_REGEX = /^[A-Za-z0-9çÇğĞıİöÖşŞüÜâîûÂÎÛ.,!?:;'"·*+~/-]$/;
+// Supports all Unicode letters (Turkish, French, Spanish, German, Swedish, Polish, etc.), digits & punctuation,
+// while excluding emojis so petal glyph weaving remains crisp and readable.
+const SUPPORTED_GLYPH_REGEX = /^[\p{L}\p{N}.,!?:;'"’·*+~/-]$/u;
 
 /**
  * Normalizes Turkish & Latin input safely:

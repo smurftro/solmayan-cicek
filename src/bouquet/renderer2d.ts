@@ -4,7 +4,7 @@ import {
   getRibbonOption,
   getWrappingOption,
 } from './catalog';
-import { clamp, rgbToHex } from './color';
+import { clamp, deriveFlowerColorFromHex, rgbToHex } from './color';
 import { evaluateBouquetScene3D } from './engine3d/bouquet3d';
 import {
   bakeLily3D,
@@ -238,6 +238,8 @@ function getEvaluated3DCells(
     design.seed,
     design.wrappingId,
     design.ribbonId,
+    design.customWrappingHex,
+    design.customRibbonHex,
     design.flowers,
     Number(yawRad.toFixed(3)),
     Number(pitchRad.toFixed(3)),
@@ -371,10 +373,13 @@ export function renderSingleFlowerAssetCanvas(
   colorVariantId: string,
   showGuides: boolean,
   customWords?: string,
-  yawRad = 0.18
+  yawRad = 0.18,
+  customColorHex?: string
 ): { glyphCount: number } {
   const meta = getFlowerMeta(assetId);
-  const color = getFlowerColorVariant(meta, colorVariantId);
+  const color = customColorHex
+    ? deriveFlowerColorFromHex(customColorHex, meta.species)
+    : getFlowerColorVariant(meta, colorVariantId);
 
   const dpr = typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 3) : 1;
   const logicalW = 280;

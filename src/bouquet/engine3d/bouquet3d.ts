@@ -5,7 +5,13 @@ import {
   getWrappingOption,
   MAX_BOUQUET_FLOWERS,
 } from '../catalog';
-import { clamp, mixHex } from '../color';
+import {
+  clamp,
+  deriveFlowerColorFromHex,
+  deriveRibbonFromHex,
+  deriveWrappingFromHex,
+  mixHex,
+} from '../color';
 import { createSeededRng } from '../text';
 import type {
   BouquetDesign,
@@ -47,7 +53,9 @@ export function computeBouquet3DPlacements(design: BouquetDesign): PlacedFlower3
   for (const item of design.flowers) {
     if (item.quantity <= 0) continue;
     const meta = getFlowerMeta(item.assetId);
-    const color = getFlowerColorVariant(meta, item.colorVariantId);
+    const color = item.customColorHex
+      ? deriveFlowerColorFromHex(item.customColorHex, meta.species)
+      : getFlowerColorVariant(meta, item.colorVariantId);
     const group: Array<{ meta: FlowerAssetMeta; color: ColorVariant }> = [];
     for (let i = 0; i < Math.floor(item.quantity); i++) {
       group.push({ meta, color });
@@ -725,6 +733,8 @@ function getOrBakeBouquetGeometry(design: BouquetDesign): CachedGeometryEntry {
     seed: design.seed,
     wrappingId: design.wrappingId,
     ribbonId: design.ribbonId,
+    customWrappingHex: design.customWrappingHex,
+    customRibbonHex: design.customRibbonHex,
     flowers: design.flowers,
   });
 
@@ -741,8 +751,14 @@ function getOrBakeBouquetGeometry(design: BouquetDesign): CachedGeometryEntry {
   );
 
   const tieY = 108;
-  const wrap = getWrappingOption(design.wrappingId);
-  const ribbon = getRibbonOption(design.ribbonId);
+  const baseWrap = getWrappingOption(design.wrappingId);
+  const wrap =
+    design.customWrappingHex && !baseWrap.isNone
+      ? deriveWrappingFromHex(design.customWrappingHex)
+      : baseWrap;
+  const ribbon = design.customRibbonHex
+    ? deriveRibbonFromHex(design.customRibbonHex)
+    : getRibbonOption(design.ribbonId);
   const placements = computeBouquet3DPlacements(design);
 
   // 1. Water-tight 360° Spiral Florist Wrapping Cone

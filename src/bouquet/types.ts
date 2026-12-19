@@ -57,6 +57,7 @@ export interface ManualPlacementOverride {
 export interface BouquetFlowerItem {
   assetId: string;
   colorVariantId: string;
+  customColorHex?: string;
   quantity: number;
   manualOverrides?: ManualPlacementOverride[];
 }
@@ -80,6 +81,8 @@ export interface BouquetDesign {
   flowers: BouquetFlowerItem[];
   wrappingId: string;
   ribbonId: string;
+  customWrappingHex?: string;
+  customRibbonHex?: string;
   customWords?: string;
   layerTexts?: BouquetLayerTexts;
   wordScope?: WordWeaveScope;

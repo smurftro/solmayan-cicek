@@ -4,14 +4,22 @@ import type { FlowerAssetMeta } from '../bouquet/types';
 
 interface SingleAssetCardProps {
   asset: FlowerAssetMeta;
-  showGuides: boolean;
+  selectedColorId: string;
+  customColorHex?: string;
   customWords?: string;
+  onSelectColorId: (colorId: string) => void;
+  onSelectCustomColor: (hex: string) => void;
 }
 
-export function SingleAssetCard({ asset, showGuides, customWords }: SingleAssetCardProps) {
+export function SingleAssetCard({
+  asset,
+  selectedColorId,
+  customColorHex,
+  customWords,
+  onSelectColorId,
+  onSelectCustomColor,
+}: SingleAssetCardProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const [selectedColorId, setSelectedColorId] = useState(asset.defaultColorId);
-  const [glyphCount, setGlyphCount] = useState(0);
   const [cardYawDeg, setCardYawDeg] = useState(12);
   const dragRef = useRef<{ active: boolean; startX: number; origYaw: number }>({
     active: false,
@@ -22,25 +30,27 @@ export function SingleAssetCard({ asset, showGuides, customWords }: SingleAssetC
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const res = renderSingleFlowerAssetCanvas(
+    renderSingleFlowerAssetCanvas(
       canvas,
       asset.id,
       selectedColorId,
-      showGuides,
+      false,
       customWords,
-      (cardYawDeg * Math.PI) / 180
+      (cardYawDeg * Math.PI) / 180,
+      customColorHex
     );
-    setGlyphCount(res.glyphCount);
-  }, [asset.id, selectedColorId, showGuides, customWords, cardYawDeg]);
+  }, [asset.id, selectedColorId, customColorHex, customWords, cardYawDeg]);
 
-  const activeWordLabel = customWords?.trim() ? customWords.trim() : asset.defaultWords.join(' · ');
+  const pickerValue =
+    customColorHex ??
+    asset.supportedColors.find((c) => c.id === selectedColorId)?.primaryHex ??
+    asset.supportedColors[0].primaryHex;
 
   return (
     <article className="asset-card">
       <div
         className="asset-card-canvas-wrap"
         style={{ cursor: 'grab' }}
-        title="Sürükleyerek bu çiçeği 360° çevirebilirsin"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           dragRef.current = { active: true, startX: e.clientX, origYaw: cardYawDeg };
@@ -67,10 +77,7 @@ export function SingleAssetCard({ asset, showGuides, customWords }: SingleAssetC
 
       <div className="asset-card-body">
         <div className="asset-card-header">
-          <h3>3D {asset.displayName}</h3>
-          <span className="asset-badge">
-            {cardYawDeg}° · {glyphCount.toLocaleString('tr-TR')} krk
-          </span>
+          <h3>{asset.displayName}</h3>
         </div>
 
         <p className="asset-desc">{asset.description}</p>
@@ -80,42 +87,40 @@ export function SingleAssetCard({ asset, showGuides, customWords }: SingleAssetC
           role="group"
           aria-label={`${asset.displayName} renk seçenekleri`}
         >
-          {asset.supportedColors.map((variant) => (
-            <button
-              key={variant.id}
-              type="button"
-              className={`swatch-btn ${selectedColorId === variant.id ? 'active' : ''}`}
-              onClick={() => setSelectedColorId(variant.id)}
-              title={variant.label}
-              aria-pressed={selectedColorId === variant.id}
-            >
-              <span
-                className="swatch-dot"
-                style={{
-                  background: `linear-gradient(135deg, ${variant.highlightHex}, ${variant.primaryHex})`,
-                }}
-              />
-              <span>{variant.label}</span>
-            </button>
-          ))}
-        </div>
+          {asset.supportedColors.map((variant) => {
+            const isActive = !customColorHex && selectedColorId === variant.id;
+            return (
+              <button
+                key={variant.id}
+                type="button"
+                className={`swatch-btn ${isActive ? 'active' : ''}`}
+                onClick={() => onSelectColorId(variant.id)}
+                title={variant.label}
+                aria-pressed={isActive}
+              >
+                <span
+                  className="swatch-dot"
+                  style={{
+                    background: `linear-gradient(135deg, ${variant.highlightHex}, ${variant.primaryHex})`,
+                  }}
+                />
+                <span>{variant.label}</span>
+              </button>
+            );
+          })}
 
-        <dl className="asset-meta-list">
-          <div>
-            <dt>Ölçek / Yarıçap</dt>
-            <dd>
-              {asset.defaultScale}x · {asset.headRadiusPx}px
-            </dd>
-          </div>
-          <div>
-            <dt>Üstündeki Yazı</dt>
-            <dd title={activeWordLabel}>{activeWordLabel}</dd>
-          </div>
-          <div>
-            <dt>360° Model</dt>
-            <dd>Sürükle Çevir</dd>
-          </div>
-        </dl>
+          <label className={`swatch-btn color-picker-chip ${customColorHex ? 'active' : ''}`}>
+            <input
+              type="color"
+              className="native-color-input"
+              value={pickerValue}
+              aria-label={`${asset.displayName} için özel renk seç`}
+              onChange={(e) => onSelectCustomColor(e.target.value)}
+            />
+            <span className="swatch-dot" style={{ background: pickerValue }} />
+            <span>Özel Renk</span>
+          </label>
+        </div>
       </div>
     </article>
   );
