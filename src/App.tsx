@@ -198,8 +198,8 @@ export function App() {
   );
 
   const [zoom, setZoom] = useState<number>(1);
-  const [yawDeg, setYawDeg] = useState<number>(0);
-  const [pitchDeg, setPitchDeg] = useState<number>(8);
+  const [yawDeg, setYawDeg] = useState<number>(18);
+  const [pitchDeg, setPitchDeg] = useState<number>(26);
   const [autoSpin, setAutoSpin] = useState<boolean>(false);
 
   useEffect(() => {

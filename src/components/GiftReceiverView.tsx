@@ -18,8 +18,8 @@ export function GiftReceiverView({
 }: GiftReceiverViewProps) {
   const [isOpened, setIsOpened] = useState(false);
   const [zoom, setZoom] = useState(1);
-  const [yawDeg, setYawDeg] = useState(0);
-  const [pitchDeg, setPitchDeg] = useState(8);
+  const [yawDeg, setYawDeg] = useState(18);
+  const [pitchDeg, setPitchDeg] = useState(26);
   const [autoSpin, setAutoSpin] = useState(false);
 
   const handleAngleChange = useCallback((nextYaw: number, nextPitch: number) => {

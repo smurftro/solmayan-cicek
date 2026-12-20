@@ -39,6 +39,9 @@ export function BouquetStage({
   const [replayNonce, setReplayNonce] = useState(0);
   const [introProgress, setIntroProgress] = useState(0);
   const [ambientTime, setAmbientTime] = useState(0);
+  const userTouchedRef = useRef(false);
+  const onAutoSpinChangeRef = useRef(onAutoSpinChange);
+  onAutoSpinChangeRef.current = onAutoSpinChange;
 
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
@@ -153,7 +156,8 @@ export function BouquetStage({
     return () => el.removeEventListener('wheel', handleNativeWheel);
   }, [autoSpin, onAutoSpinChange, onZoomChange]);
 
-  // Reel-style staged particle-assembly & blooming intro animation (2.5s) + subtle living confetti drift
+  // Reel-style staged particle-assembly & blooming intro animation (2.5s),
+  // then smoothly starts 360° auto-rotation automatically!
   useEffect(() => {
     const prefersReduced =
       typeof window !== 'undefined' &&
@@ -167,6 +171,8 @@ export function BouquetStage({
     let rafId = 0;
     const durationMs = 2500;
     const startTs = performance.now();
+    userTouchedRef.current = false;
+    onAutoSpinChangeRef.current(false);
     setIntroProgress(0);
 
     const tick = (now: number) => {
@@ -175,6 +181,8 @@ export function BouquetStage({
       setIntroProgress(p);
       if (p < 1) {
         rafId = requestAnimationFrame(tick);
+      } else if (!userTouchedRef.current && zoomRef.current <= 1.08) {
+        onAutoSpinChangeRef.current(true);
       }
     };
 
@@ -227,6 +235,7 @@ export function BouquetStage({
   }, [design, size.width, size.height, zoom, pan.x, pan.y, yawRad, pitchRad, introProgress, ambientTime]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    userTouchedRef.current = true;
     e.currentTarget.setPointerCapture(e.pointerId);
     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
