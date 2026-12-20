@@ -735,3 +735,326 @@ body {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* Gift Sending CTA, Modal & Receiver Experience */
+.top-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.send-gift-cta-btn {
+  appearance: none;
+  background: linear-gradient(135deg, #ec5a82, #be2b5b);
+  color: #ffffff;
+  border: 1px solid rgba(255, 196, 214, 0.45);
+  border-radius: 12px;
+  padding: 11px 18px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 10px 26px rgba(236, 90, 130, 0.28);
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.send-gift-cta-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.compact-cta {
+  padding: 7px 13px;
+  font-size: 0.8rem;
+  border-radius: 10px;
+}
+
+.full-width-cta {
+  width: 100%;
+  padding: 14px 18px;
+  font-size: 0.96rem;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(4, 5, 10, 0.78);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-sheet {
+  width: 100%;
+  max-width: 520px;
+  max-height: 92dvh;
+  overflow-y: auto;
+  background: #0f121c;
+  border: 1px solid rgba(244, 114, 150, 0.32);
+  border-radius: 20px;
+  padding: 20px;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78);
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 1.12rem;
+}
+
+.modal-close-btn {
+  appearance: none;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gift-textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 82px;
+  font-family: var(--font-sans);
+  line-height: 1.5;
+}
+
+.char-counter {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.share-actions-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 4px;
+}
+
+.share-action-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  border-radius: 11px;
+  padding: 11px 12px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  border: 1px solid var(--border-subtle);
+  transition: filter 0.15s ease, background 0.15s ease;
+}
+
+.whatsapp-btn {
+  background: linear-gradient(135deg, #25d366, #169c49);
+  color: #ffffff;
+  border-color: rgba(134, 239, 172, 0.4);
+}
+
+.copy-btn {
+  background: rgba(236, 90, 130, 0.2);
+  color: #ffe2eb;
+  border-color: rgba(244, 114, 150, 0.55);
+}
+
+.native-share-btn {
+  background: rgba(96, 165, 250, 0.18);
+  color: #dbeafe;
+  border-color: rgba(147, 197, 253, 0.45);
+}
+
+.preview-btn {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+}
+
+.share-action-btn:hover {
+  filter: brightness(1.1);
+}
+
+.local-share-hint {
+  margin: 4px 0 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 10px;
+  padding: 9px 11px;
+}
+
+/* Sealed Gift Envelope Screen */
+.gift-envelope-shell {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 35%, #1c1019 0%, #06060a 65%);
+}
+
+.gift-envelope-card {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  text-align: center;
+  padding: 40px 28px 34px;
+  border-radius: 24px;
+  background: rgba(14, 15, 24, 0.88);
+  border: 1px solid rgba(244, 114, 150, 0.34);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.75);
+  overflow: hidden;
+}
+
+.envelope-glow {
+  position: absolute;
+  top: -70px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 260px;
+  height: 180px;
+  background: radial-gradient(circle, rgba(236, 90, 130, 0.34), transparent 70%);
+  pointer-events: none;
+}
+
+.envelope-eyebrow {
+  margin: 0 0 10px;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f9a8c0;
+}
+
+.envelope-headline {
+  margin: 0 0 10px;
+  font-size: clamp(1.45rem, 4.5vw, 1.9rem);
+  line-height: 1.25;
+}
+
+.envelope-sender {
+  margin: 0 0 26px;
+  color: var(--text-muted);
+  font-size: 0.94rem;
+}
+
+.open-gift-btn {
+  appearance: none;
+  width: 100%;
+  background: linear-gradient(135deg, #ec5a82, #be2b5b);
+  color: #ffffff;
+  border: 1px solid rgba(255, 200, 216, 0.5);
+  border-radius: 14px;
+  padding: 15px 22px;
+  font-size: 1rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  box-shadow: 0 14px 36px rgba(236, 90, 130, 0.36);
+}
+
+.envelope-back-link {
+  margin-top: 14px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+/* Opened Gift Receiver Stage */
+.gift-receiver-shell {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 14px 14px 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gift-receiver-topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.gift-receiver-brand {
+  font-weight: 700;
+  font-size: 1rem;
+  color: #ffdce6;
+}
+
+.gift-receiver-stage {
+  width: 100%;
+}
+
+.gift-note-card {
+  background: rgba(16, 18, 28, 0.92);
+  border: 1px solid rgba(244, 114, 150, 0.28);
+  border-radius: 18px;
+  padding: 20px 20px 18px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.5);
+}
+
+.gift-note-to {
+  font-size: 0.86rem;
+  color: #f9a8c0;
+  margin-bottom: 6px;
+}
+
+.gift-note-title {
+  margin: 0 0 8px;
+  font-size: 1.18rem;
+}
+
+.gift-note-body {
+  margin: 0;
+  color: #e6e8f0;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  font-size: 0.95rem;
+}
+
+.gift-note-from {
+  margin-top: 14px;
+  text-align: right;
+  font-style: italic;
+  color: #f9a8c0;
+  font-size: 0.94rem;
+}
+
+.gift-receiver-footer {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+@media (max-width: 560px) {
+  .share-actions-grid {
+    grid-template-columns: 1fr;
+  }
+}

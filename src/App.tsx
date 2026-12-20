@@ -6,12 +6,21 @@ import {
   STAGE_1_SHOWCASE_DESIGN,
   WRAPPING_OPTIONS,
 } from './bouquet/catalog';
+import {
+  ALL_WORLD_LOVE_TEXT,
+  decodeGiftPayload,
+  type GiftMessageData,
+  type GiftPayload,
+  type SpeciesColorMap,
+} from './bouquet/giftShare';
 import type {
   BouquetDesign,
   BouquetLayerTexts,
   FlowerSpecies,
 } from './bouquet/types';
 import { BouquetStage } from './components/BouquetStage';
+import { GiftReceiverView } from './components/GiftReceiverView';
+import { SendGiftModal } from './components/SendGiftModal';
 import { SingleAssetCard } from './components/SingleAssetCard';
 
 interface BouquetPreset {
@@ -19,13 +28,6 @@ interface BouquetPreset {
   label: string;
   flowers: BouquetDesign['flowers'];
 }
-
-interface SpeciesColorChoice {
-  colorVariantId: string;
-  customColorHex?: string;
-}
-
-type SpeciesColorMap = Record<FlowerSpecies, SpeciesColorChoice>;
 
 interface SavedStudioState {
   bouquetId: string;
@@ -43,17 +45,22 @@ interface SavedStudioState {
   paperWords: string;
   ribbonWords: string;
   leafWords: string;
+  giftMessage?: GiftMessageData;
 }
 
 const STORAGE_KEY = 'solmayan-cicek-studio-v1';
-
-const ALL_WORLD_LOVE_TEXT =
-  "seni seviyorum · i love you · je t'aime · te amo · ti amo · ich liebe dich · eu te amo · ik hou van jou · jag älskar dig · kocham cię · te iubesc · s'agapo · aishiteru · saranghae · wo ai ni · aku cinta kamu";
 
 const DEFAULT_SPECIES_COLORS: SpeciesColorMap = {
   rose: { colorVariantId: 'rose-crimson' },
   tulip: { colorVariantId: 'tulip-coral' },
   lily: { colorVariantId: 'lily-starlight' },
+};
+
+const DEFAULT_GIFT_MESSAGE: GiftMessageData = {
+  recipientName: '',
+  senderName: '',
+  title: 'Sana hiç solmayan bir buket',
+  note: '',
 };
 
 const BOUQUET_PRESETS: readonly BouquetPreset[] = [
@@ -91,6 +98,36 @@ const BOUQUET_PRESETS: readonly BouquetPreset[] = [
   },
 ];
 
+function resolveDesignFromPayload(payload: GiftPayload): BouquetDesign {
+  const preset =
+    BOUQUET_PRESETS.find((p) => p.id === payload.bouquetId) ?? BOUQUET_PRESETS[0];
+
+  const flowers = preset.flowers.map((item) => {
+    const meta = getFlowerMeta(item.assetId);
+    const savedChoice = payload.speciesColors[meta.species];
+    if (payload.bouquetOverrideHex) {
+      return { ...item, customColorHex: payload.bouquetOverrideHex };
+    }
+    return {
+      ...item,
+      colorVariantId: savedChoice.colorVariantId,
+      customColorHex: savedChoice.customColorHex,
+    };
+  });
+
+  return {
+    schemaVersion: 1,
+    seed: 20261218,
+    wrappingId: payload.wrappingId,
+    customWrappingHex: payload.customWrappingHex,
+    ribbonId: payload.ribbonId,
+    customRibbonHex: payload.customRibbonHex,
+    flowers,
+    layerTexts: payload.layerTexts,
+    glyphStyle: 'words',
+  };
+}
+
 function loadSavedStudioState(): Partial<SavedStudioState> {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -101,11 +138,25 @@ function loadSavedStudioState(): Partial<SavedStudioState> {
   }
 }
 
+function readGiftFromUrl(): GiftPayload | null {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const encoded = params.get('hediye');
+    if (!encoded) return null;
+    return decodeGiftPayload(encoded);
+  } catch {
+    return null;
+  }
+}
+
 type ActivePage = 'studio' | 'flowers';
 type ActiveTextTab = 'flowers' | 'paper' | 'ribbon' | 'leaves';
 
 export function App() {
   const initial = useMemo(() => loadSavedStudioState(), []);
+  const [incomingGift] = useState<GiftPayload | null>(() => readGiftFromUrl());
+  const [previewGift, setPreviewGift] = useState<GiftPayload | null>(null);
+  const [isSendModalOpen, setIsSendModalOpen] = useState(false);
 
   const [activePage, setActivePage] = useState<ActivePage>('studio');
 
@@ -142,13 +193,15 @@ export function App() {
   const [paperWords, setPaperWords] = useState<string>(initial.paperWords ?? ALL_WORLD_LOVE_TEXT);
   const [ribbonWords, setRibbonWords] = useState<string>(initial.ribbonWords ?? '');
   const [leafWords, setLeafWords] = useState<string>(initial.leafWords ?? '');
+  const [giftMessage, setGiftMessage] = useState<GiftMessageData>(
+    initial.giftMessage ?? DEFAULT_GIFT_MESSAGE
+  );
 
   const [zoom, setZoom] = useState<number>(1);
   const [yawDeg, setYawDeg] = useState<number>(0);
   const [pitchDeg, setPitchDeg] = useState<number>(8);
   const [autoSpin, setAutoSpin] = useState<boolean>(false);
 
-  // Persist all color & text choices automatically in localStorage
   useEffect(() => {
     try {
       const payload: SavedStudioState = {
@@ -167,10 +220,11 @@ export function App() {
         paperWords,
         ribbonWords,
         leafWords,
+        giftMessage,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
-      // Ignore storage quota / private mode failures gracefully
+      // Ignore storage failures
     }
   }, [
     bouquetId,
@@ -188,29 +242,8 @@ export function App() {
     paperWords,
     ribbonWords,
     leafWords,
+    giftMessage,
   ]);
-
-  const activePreset =
-    BOUQUET_PRESETS.find((p) => p.id === bouquetId) ?? BOUQUET_PRESETS[0];
-
-  // Apply saved per-species flower colors (and optional unified bouquet color) to the active bouquet!
-  const resolvedFlowers = useMemo(() => {
-    return activePreset.flowers.map((item) => {
-      const meta = getFlowerMeta(item.assetId);
-      const savedChoice = speciesColors[meta.species];
-      if (bouquetOverrideHex) {
-        return {
-          ...item,
-          customColorHex: bouquetOverrideHex,
-        };
-      }
-      return {
-        ...item,
-        colorVariantId: savedChoice.colorVariantId,
-        customColorHex: savedChoice.customColorHex,
-      };
-    });
-  }, [activePreset.flowers, speciesColors, bouquetOverrideHex]);
 
   const layerTexts: BouquetLayerTexts = useMemo(
     () => ({
@@ -225,25 +258,62 @@ export function App() {
     [perSpeciesMode, flowerWords, roseWords, tulipWords, lilyWords, paperWords, ribbonWords, leafWords]
   );
 
-  const design: BouquetDesign = useMemo(
+  const baseSharePayload: Omit<GiftPayload, 'gift'> = useMemo(
     () => ({
-      schemaVersion: 1,
-      seed: 20261218,
+      v: 1,
+      bouquetId,
       wrappingId,
       customWrappingHex,
       ribbonId,
       customRibbonHex,
-      flowers: resolvedFlowers,
+      speciesColors,
+      bouquetOverrideHex,
       layerTexts,
-      glyphStyle: 'words',
     }),
-    [wrappingId, customWrappingHex, ribbonId, customRibbonHex, resolvedFlowers, layerTexts]
+    [
+      bouquetId,
+      wrappingId,
+      customWrappingHex,
+      ribbonId,
+      customRibbonHex,
+      speciesColors,
+      bouquetOverrideHex,
+      layerTexts,
+    ]
+  );
+
+  const design: BouquetDesign = useMemo(
+    () => resolveDesignFromPayload({ ...baseSharePayload, gift: giftMessage }),
+    [baseSharePayload, giftMessage]
   );
 
   const handleAngleChange = useCallback((nextYaw: number, nextPitch: number) => {
     setYawDeg(nextYaw);
     setPitchDeg(nextPitch);
   }, []);
+
+  // Full-screen Gift Receiver Experience (either opened via ?hediye=... link OR via sender preview!)
+  const activeGiftToView = previewGift ?? incomingGift;
+  if (activeGiftToView) {
+    const giftDesign = resolveDesignFromPayload(activeGiftToView);
+    const isPreview = Boolean(previewGift);
+
+    return (
+      <GiftReceiverView
+        design={giftDesign}
+        gift={activeGiftToView.gift}
+        isPreviewMode={isPreview}
+        onBackToStudio={
+          isPreview
+            ? () => {
+                setPreviewGift(null);
+                setIsSendModalOpen(true);
+              }
+            : undefined
+        }
+      />
+    );
+  }
 
   const updateSpeciesColorId = (species: FlowerSpecies, colorVariantId: string) => {
     setBouquetOverrideHex(undefined);
@@ -311,25 +381,38 @@ export function App() {
     <div className="page-shell">
       <header className="top-nav-bar">
         <div className="brand-title">Solmayan Dijital Çiçek</div>
-        <nav className="page-nav" aria-label="Sayfa seçimi">
+        <div className="top-nav-actions">
+          <nav className="page-nav" aria-label="Sayfa seçimi">
+            <button
+              type="button"
+              className={`nav-btn ${activePage === 'studio' ? 'active' : ''}`}
+              onClick={() => setActivePage('studio')}
+            >
+              Buket Stüdyosu
+            </button>
+            <button
+              type="button"
+              className={`nav-btn ${activePage === 'flowers' ? 'active' : ''}`}
+              onClick={() => {
+                setAutoSpin(false);
+                setActivePage('flowers');
+              }}
+            >
+              Çiçekler
+            </button>
+          </nav>
+
           <button
             type="button"
-            className={`nav-btn ${activePage === 'studio' ? 'active' : ''}`}
-            onClick={() => setActivePage('studio')}
-          >
-            Buket Stüdyosu
-          </button>
-          <button
-            type="button"
-            className={`nav-btn ${activePage === 'flowers' ? 'active' : ''}`}
+            className="send-gift-cta-btn compact-cta"
             onClick={() => {
               setAutoSpin(false);
-              setActivePage('flowers');
+              setIsSendModalOpen(true);
             }}
           >
-            Çiçekler
+            Hediye Gönder
           </button>
-        </nav>
+        </div>
       </header>
 
       {activePage === 'studio' ? (
@@ -337,6 +420,7 @@ export function App() {
           <section className="stage-column" aria-label="Buket önizleme sahnesi">
             <BouquetStage
               design={design}
+              replayTrigger={bouquetId}
               zoom={zoom}
               yawDeg={yawDeg}
               pitchDeg={pitchDeg}
@@ -640,6 +724,17 @@ export function App() {
                 </div>
               </div>
             </div>
+
+            <button
+              type="button"
+              className="send-gift-cta-btn full-width-cta"
+              onClick={() => {
+                setAutoSpin(false);
+                setIsSendModalOpen(true);
+              }}
+            >
+              Bu Buketi Hediye Olarak Gönder
+            </button>
           </aside>
         </main>
       ) : (
@@ -661,6 +756,19 @@ export function App() {
             })}
           </div>
         </main>
+      )}
+
+      {isSendModalOpen && (
+        <SendGiftModal
+          basePayload={baseSharePayload}
+          giftMessage={giftMessage}
+          onGiftMessageChange={setGiftMessage}
+          onPreviewAsRecipient={(fullPayload) => {
+            setIsSendModalOpen(false);
+            setPreviewGift(fullPayload);
+          }}
+          onClose={() => setIsSendModalOpen(false)}
+        />
       )}
     </div>
   );

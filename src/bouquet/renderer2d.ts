@@ -60,6 +60,8 @@ export interface PreparedGlyphCell {
   b: number;
   colorHex: string;
   lum: number;
+  part: SurfacePart;
+  hash: number;
 }
 
 /**
@@ -161,6 +163,8 @@ function extractShadedCellsFromZBuffer(
         cursors[part]++;
       }
 
+      const cellHash = (((col * 73856093) ^ (row * 19349663) ^ (part * 83492791)) >>> 0) / 4294967296;
+
       cells.push({
         col,
         row,
@@ -172,6 +176,8 @@ function extractShadedCellsFromZBuffer(
         b,
         colorHex: rgbToHex(r, g, b),
         lum,
+        part,
+        hash: cellHash,
       });
     }
   }
@@ -286,6 +292,8 @@ export function renderBouquetToCanvas(
     panY: number;
     yawRad?: number;
     pitchRad?: number;
+    introProgress?: number;
+    timeSec?: number;
   }
 ): SceneRenderMetrics {
   const t0 = performance.now();
@@ -305,6 +313,8 @@ export function renderBouquetToCanvas(
 
   const sceneW = DEFAULT_SCENE_WIDTH;
   const sceneH = DEFAULT_SCENE_HEIGHT;
+  const introP = clamp(viewport.introProgress ?? 1, 0, 1);
+  const timeSec = viewport.timeSec ?? 0;
 
   const { cells, flowerCount } = getEvaluated3DCells(
     design,
@@ -331,27 +341,119 @@ export function renderBouquetToCanvas(
 
   const cellW = sceneW / GRID_3D_COLS;
   const cellH = sceneH / GRID_3D_ROWS;
-
   const washFade = clamp(1.25 - (viewport.zoom - 1) * 0.45, 0.14, 1.0);
-  for (const c of cells) {
-    const washAlpha = clamp(c.lum * 0.23 * washFade, 0.02, 0.25);
-    ctx.fillStyle = `rgba(${c.r}, ${c.g}, ${c.b}, ${washAlpha})`;
-    ctx.fillRect(c.col * cellW, c.row * cellH, cellW + 0.2, cellH + 0.2);
-  }
 
-  ctx.font = `700 4.45px ${MONO_FONT_STACK}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  if (introP >= 0.999) {
+    // Settled full 3D bouquet + gentle drifting confetti petals (Reel DhE8xS0Nh_C atmosphere!)
+    for (const c of cells) {
+      if (c.part === SurfacePart.Confetti) continue;
+      const washAlpha = clamp(c.lum * 0.23 * washFade, 0.02, 0.25);
+      ctx.fillStyle = `rgba(${c.r}, ${c.g}, ${c.b}, ${washAlpha})`;
+      ctx.fillRect(c.col * cellW, c.row * cellH, cellW + 0.2, cellH + 0.2);
+    }
 
-  for (const c of cells) {
-    const lift = c.lum > 0.68 ? 34 : 18;
-    const gr = Math.min(255, c.r + lift);
-    const gg = Math.min(255, c.g + lift);
-    const gb = Math.min(255, c.b + lift);
-    const glyphAlpha = clamp(0.52 + c.lum * 0.48, 0.44, 1.0);
+    ctx.font = `700 4.45px ${MONO_FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
 
-    ctx.fillStyle = `rgba(${gr}, ${gg}, ${gb}, ${glyphAlpha})`;
-    ctx.fillText(c.char, c.x, c.y);
+    for (const c of cells) {
+      let drawX = c.x;
+      let drawY = c.y;
+      let driftAlpha = 1;
+
+      if (c.part === SurfacePart.Confetti && timeSec > 0) {
+        const speedY = 10 + c.hash * 14;
+        const swayX = Math.sin(timeSec * (0.7 + c.hash * 0.6) + c.hash * 6.28) * 14;
+        drawX = c.x + swayX + ((timeSec * 4) % 24) - 12;
+        drawY = ((c.y + timeSec * speedY) % (sceneH - 40)) + 20;
+        driftAlpha = 0.72 + 0.28 * Math.sin(timeSec * 1.4 + c.hash * 12);
+      }
+
+      const lift = c.lum > 0.68 ? 34 : 18;
+      const gr = Math.min(255, c.r + lift);
+      const gg = Math.min(255, c.g + lift);
+      const gb = Math.min(255, c.b + lift);
+      const glyphAlpha = clamp((0.52 + c.lum * 0.48) * driftAlpha, 0.35, 1.0);
+
+      ctx.fillStyle = `rgba(${gr}, ${gg}, ${gb}, ${glyphAlpha})`;
+      ctx.fillText(c.char, drawX, drawY);
+    }
+  } else {
+    // Staged Reel-style particle assembly & blooming reveal:
+    // 1) Kraft cone builds bottom-up -> 2) Ribbon cinches waist -> 3) Stems & leaves grow -> 4) 3D Flowers swirl & bloom!
+    ctx.font = `700 4.45px ${MONO_FONT_STACK}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const cx = sceneW * 0.5;
+    const cy = sceneH * 0.36;
+
+    for (const c of cells) {
+      const rowNorm = c.row / GRID_3D_ROWS; // 0 top .. 1 bottom
+      const distNorm = clamp(Math.hypot(c.x - cx, c.y - cy) / 210, 0, 1);
+
+      let startAt: number;
+      let dur: number;
+      let scatterDist: number;
+
+      if (c.part === SurfacePart.WrapBack || c.part === SurfacePart.WrapFront) {
+        startAt = (1 - rowNorm) * 0.22 + c.hash * 0.06;
+        dur = 0.30;
+        scatterDist = 52;
+      } else if (c.part === SurfacePart.Ribbon) {
+        startAt = 0.16 + c.hash * 0.08;
+        dur = 0.28;
+        scatterDist = 48;
+      } else if (c.part === SurfacePart.Stem || c.part === SurfacePart.Leaf) {
+        startAt = 0.22 + (1 - rowNorm) * 0.20 + c.hash * 0.06;
+        dur = 0.30;
+        scatterDist = 36;
+      } else if (c.part === SurfacePart.Confetti) {
+        startAt = 0.05 + c.hash * 0.35;
+        dur = 0.40;
+        scatterDist = 75;
+      } else {
+        // Flowers (Rose, Tulip, Lily, FlowerCenter): bloom outward from bouquet heart with luminous arrival!
+        startAt = 0.34 + distNorm * 0.24 + c.hash * 0.10;
+        dur = 0.36;
+        scatterDist = 86;
+      }
+
+      const localT = clamp((introP - startAt) / dur, 0, 1);
+      if (localT <= 0.001) continue;
+
+      // Ease-out cubic for silky magnetic landing
+      const inv = 1 - localT;
+      const eased = 1 - inv * inv * inv;
+      const remain = 1 - eased;
+
+      // Spiral upward coalescence trajectory
+      const angle = c.hash * Math.PI * 2 + remain * 2.1;
+      const dx = Math.cos(angle) * scatterDist * remain;
+      const dy = Math.sin(angle) * scatterDist * 0.55 * remain + 42 * remain;
+
+      const drawX = c.x + dx;
+      const drawY = c.y + dy;
+
+      // Sub-cell 3D surface wash fades in smoothly once particles settle into place
+      if (eased > 0.55 && c.part !== SurfacePart.Confetti) {
+        const settleFactor = (eased - 0.55) / 0.45;
+        const washAlpha = clamp(c.lum * 0.23 * washFade * settleFactor, 0.01, 0.25);
+        ctx.fillStyle = `rgba(${c.r}, ${c.g}, ${c.b}, ${washAlpha})`;
+        ctx.fillRect(drawX - cellW * 0.5, drawY - cellH * 0.5, cellW + 0.2, cellH + 0.2);
+      }
+
+      // Luminous arrival flash while particles fly into place, settling to true 3D shading
+      const arrivalFlash = Math.sin(localT * Math.PI) * 58;
+      const lift = (c.lum > 0.68 ? 34 : 18) + arrivalFlash;
+      const gr = Math.min(255, Math.round(c.r + lift));
+      const gg = Math.min(255, Math.round(c.g + lift * 0.92));
+      const gb = Math.min(255, Math.round(c.b + lift * 0.94));
+      const glyphAlpha = clamp((0.52 + c.lum * 0.48) * Math.min(1, localT * 2.2), 0.12, 1.0);
+
+      ctx.fillStyle = `rgba(${gr}, ${gg}, ${gb}, ${glyphAlpha})`;
+      ctx.fillText(c.char, drawX, drawY);
+    }
   }
 
   ctx.restore();

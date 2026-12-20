@@ -5,6 +5,7 @@ import type { BouquetDesign } from '../bouquet/types';
 
 interface BouquetStageProps {
   design: BouquetDesign;
+  replayTrigger?: string;
   zoom: number;
   yawDeg: number;
   pitchDeg: number;
@@ -21,6 +22,7 @@ function wrap360(deg: number): number {
 
 export function BouquetStage({
   design,
+  replayTrigger,
   zoom,
   yawDeg,
   pitchDeg,
@@ -34,6 +36,9 @@ export function BouquetStage({
 
   const [size, setSize] = useState({ width: 360, height: 320 });
   const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [replayNonce, setReplayNonce] = useState(0);
+  const [introProgress, setIntroProgress] = useState(0);
+  const [ambientTime, setAmbientTime] = useState(0);
 
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
@@ -148,6 +153,59 @@ export function BouquetStage({
     return () => el.removeEventListener('wheel', handleNativeWheel);
   }, [autoSpin, onAutoSpinChange, onZoomChange]);
 
+  // Reel-style staged particle-assembly & blooming intro animation (2.5s) + subtle living confetti drift
+  useEffect(() => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReduced) {
+      setIntroProgress(1);
+      return;
+    }
+
+    let rafId = 0;
+    const durationMs = 2500;
+    const startTs = performance.now();
+    setIntroProgress(0);
+
+    const tick = (now: number) => {
+      const elapsed = now - startTs;
+      const p = clamp(elapsed / durationMs, 0, 1);
+      setIntroProgress(p);
+      if (p < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [replayTrigger, replayNonce]);
+
+  // Subtle ~24 FPS ambient petal-confetti drift once intro completes (pauses when tab is hidden)
+  useEffect(() => {
+    if (introProgress < 0.999) return;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
+
+    let rafId = 0;
+    let lastDraw = 0;
+    const startTs = performance.now();
+
+    const loop = (now: number) => {
+      if (!document.hidden && now - lastDraw >= 42) {
+        lastDraw = now;
+        setAmbientTime((now - startTs) / 1000);
+      }
+      rafId = requestAnimationFrame(loop);
+    };
+
+    rafId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(rafId);
+  }, [introProgress]);
+
   const yawRad = (yawDeg * Math.PI) / 180;
   const pitchRad = (pitchDeg * Math.PI) / 180;
 
@@ -163,8 +221,10 @@ export function BouquetStage({
       panY: pan.y,
       yawRad,
       pitchRad,
+      introProgress,
+      timeSec: ambientTime,
     });
-  }, [design, size.width, size.height, zoom, pan.x, pan.y, yawRad, pitchRad]);
+  }, [design, size.width, size.height, zoom, pan.x, pan.y, yawRad, pitchRad, introProgress, ambientTime]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -324,7 +384,17 @@ export function BouquetStage({
             1x Sıfırla ({zoom.toFixed(1)}x)
           </button>
         ) : (
-          <span />
+          <button
+            type="button"
+            className="spin-toggle-btn"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              setReplayNonce((n) => n + 1);
+            }}
+          >
+            ▶ Tekrar Oynat
+          </button>
         )}
         <button
           type="button"
