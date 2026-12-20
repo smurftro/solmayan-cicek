@@ -32,7 +32,7 @@ export function GiftReceiverView({
       <div className="gift-envelope-shell">
         <div className="gift-envelope-card">
           <div className="envelope-glow" aria-hidden="true" />
-          <p className="envelope-eyebrow">Solmayan Dijital Çiçek</p>
+          <p className="envelope-eyebrow">Created by smurftro</p>
           <h1 className="envelope-headline">
             {gift.recipientName.trim()
               ? `${gift.recipientName.trim()}, sana özel bir buket var`
@@ -63,7 +63,7 @@ export function GiftReceiverView({
   return (
     <div className="gift-receiver-shell">
       <div className="gift-receiver-topbar">
-        <span className="gift-receiver-brand">Solmayan Dijital Çiçek</span>
+        <span className="gift-receiver-brand">Created by smurftro</span>
         {isPreviewMode && onBackToStudio && (
           <button type="button" className="pill-btn" onClick={onBackToStudio}>
             ← Stüdyoya Dön

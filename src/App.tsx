@@ -380,7 +380,7 @@ export function App() {
   return (
     <div className="page-shell">
       <header className="top-nav-bar">
-        <div className="brand-title">Solmayan Dijital Çiçek</div>
+        <div className="brand-title">Created by smurftro</div>
         <div className="top-nav-actions">
           <nav className="page-nav" aria-label="Sayfa seçimi">
             <button

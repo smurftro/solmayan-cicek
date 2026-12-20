@@ -81,7 +81,7 @@ export function SendGiftModal({
         ? `${giftMessage.recipientName.trim()}, sana solmayan bir dijital çiçek hazırladım 🌸`
         : 'Sana solmayan bir dijital çiçek hazırladım 🌸';
       await navigator.share({
-        title: giftMessage.title.trim() || 'Solmayan Dijital Çiçek',
+        title: giftMessage.title.trim() || 'Created by smurftro',
         text: greeting,
         url: shareUrl,
       });
